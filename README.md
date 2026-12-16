@@ -4,8 +4,7 @@ Website of **Software Mistry**, which builds software end to end: product engine
 automation, AI agents and AI evaluation. Founder and lead engineer: Mayur Mistry (Pune, India,
 working worldwide).
 
-Live at **https://mayurmstr.github.io/** for now. To move to `softwaremistry.com`, see
-[Custom domain](#custom-domain).
+Live at **https://softwaremistry.in**. See [Hosting](#hosting).
 
 It is a single page with these sections: Hero, Services, Selected work, How I work, About, FAQ
 and Contact. The page is **prerendered to static HTML** at build time, so search engines and AI
@@ -101,24 +100,19 @@ the FAQ.
 ### Site URL
 
 Every absolute URL (canonical, Open Graph, sitemap, JSON-LD, robots and llms) comes from
-`resolveSiteUrl()` in `src/data/site.ts`. The default is `https://mayurmstr.github.io`; set
+`resolveSiteUrl()` in `src/data/site.ts`. The default is `https://softwaremistry.in`; set
 `VITE_SITE_URL` at build time to override it.
 
-### Custom domain
+### Hosting
 
-To serve the site from `softwaremistry.com`:
+The site is served from `https://softwaremistry.in` on Hostinger: Node 22.18 or newer, build
+command `npm run build`, output folder `dist`. `public/.htaccess` redirects `www` to the bare
+domain and sets a few headers.
 
-1. Buy the domain and add DNS records for GitHub Pages:
-   - Apex domain: `A` records to `185.199.108.153`, `185.199.109.153`, `185.199.110.153` and
-     `185.199.111.153`.
-   - `www`: a `CNAME` record to `mayurmstr.github.io`.
-2. Add a `public/CNAME` file containing the single line `softwaremistry.com`.
-3. In the repository, go to **Settings → Secrets and variables → Actions → Variables** and add
-   `SITE_URL` = `https://softwaremistry.com`. The workflow passes it to the build as
-   `VITE_SITE_URL`.
-4. In **Settings → Pages**, set the custom domain and turn on **Enforce HTTPS**.
-5. Rebuild, then check that the canonical URL and the sitemap in the deployed HTML use the new
-   domain.
+GitHub Actions also publishes a copy to GitHub Pages. Its canonical URL points to
+`softwaremistry.in`, so search engines treat that as the main site.
+
+To move to another domain, change `DEFAULT_SITE_URL` in `src/data/site.ts`.
 
 ### Post-launch checklist
 

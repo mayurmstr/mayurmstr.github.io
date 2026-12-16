@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import { projects } from '../data/work';
+import { agents, projects } from '../data/work';
 import { enquiryHref, site } from '../data/site';
 
 export function Hero() {
@@ -28,7 +28,7 @@ export function Hero() {
             <dd>in software engineering</dd>
           </div>
           <div>
-            <dt>{projects.length}</dt>
+            <dt>{projects.length + agents.length}</dt>
             <dd>open-source projects</dd>
           </div>
           <div>

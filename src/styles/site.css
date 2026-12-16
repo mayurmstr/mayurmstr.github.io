@@ -447,7 +447,7 @@ main:focus {
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.03em;
-  color: var(--line);
+  color: #7d8aa5; /* 3:1 on white for large text */
 }
 .card h3 {
   font-size: 1.25rem;

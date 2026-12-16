@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
-import { agents } from './data/work';
+import { agents, projects } from './data/work';
 import { navItems, resolveSiteUrl } from './data/site';
 import { llmsFullTxt, llmsTxt, robotsTxt, sitemapXml } from './seo/files';
 import { headTags } from './seo/head';
@@ -64,6 +64,12 @@ describe('content integrity', () => {
     expect(screen.queryByText('Example design')).toBeNull();
   });
 
+  it('counts every open-source project in the hero', () => {
+    render(<App />);
+    const label = screen.getByText('open-source projects');
+    expect(label.previousElementSibling).toHaveTextContent(String(projects.length + agents.length));
+  });
+
   it('every image has alt text and explicit dimensions', () => {
     const { container } = render(<App />);
     for (const img of container.querySelectorAll('img')) {
@@ -76,7 +82,7 @@ describe('content integrity', () => {
 
 describe('site URL', () => {
   it('defaults to the GitHub Pages URL and strips trailing slashes', () => {
-    expect(resolveSiteUrl(undefined)).toBe('https://mayurmstr.github.io');
+    expect(resolveSiteUrl(undefined)).toBe('https://softwaremistry.in');
     expect(resolveSiteUrl('https://softwaremistry.com/')).toBe('https://softwaremistry.com');
   });
 });

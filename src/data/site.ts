@@ -2,7 +2,7 @@
  * Brand, contact and URL settings. Pure data: imported by the app, the prerender step and
  * vite.config.ts, so it must not import React, CSS or browser-only code.
  */
-export const DEFAULT_SITE_URL = 'https://mayurmstr.github.io';
+export const DEFAULT_SITE_URL = 'https://softwaremistry.in';
 
 /** Absolute site URL without a trailing slash. Override at build time with VITE_SITE_URL. */
 export function resolveSiteUrl(value?: string | null): string {
@@ -32,7 +32,7 @@ export const site = {
   linkedin: 'https://www.linkedin.com/in/mayur-mistry-a87927a8',
   sourceUrl: 'https://github.com/mayurmstr/mayurmstr.github.io',
   ogImage: '/og.png',
-  lastUpdated: '2026-12-15',
+  lastUpdated: '2026-12-16',
 } as const;
 
 export const enquiryHref = `mailto:${site.email}?subject=${encodeURIComponent(site.enquirySubject)}`;

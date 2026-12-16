@@ -37,8 +37,8 @@ jobs:
       - name: Build and prerender
         run: npm run build
         env:
-          # Set the repository variable SITE_URL (e.g. https://softwaremistry.com) after moving
-          # to a custom domain; empty falls back to https://mayurmstr.github.io.
+          # Set the repository variable SITE_URL (e.g. https://example.com) after moving
+          # to a custom domain; empty falls back to https://softwaremistry.in.
           VITE_SITE_URL: ${{ vars.SITE_URL }}
 
       - name: Cache Playwright browsers
