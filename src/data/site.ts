@@ -16,9 +16,9 @@ export const site = {
   founder: 'Mayur Mistry',
   founderTitle: 'Founder & lead engineer',
   tagline: 'End-to-end software, test automation & AI agents',
-  title: 'Software Mistry — End-to-end software, testing & AI agents',
+  title: 'Software Mistry | Software, Test Automation & AI Agents',
   description:
-    'Software Mistry builds web apps, APIs and AI agents end to end, with test automation and CI from day one. 15 years of engineering. Based in Pune, working worldwide.',
+    'Software Mistry builds web apps, APIs and AI agents, and tests web, mobile and AI software. 15 years of engineering, based in Pune, working worldwide.',
   locality: 'Pune',
   region: 'Maharashtra',
   country: 'IN',
@@ -32,16 +32,16 @@ export const site = {
   linkedin: 'https://www.linkedin.com/in/mayur-mistry-a87927a8',
   sourceUrl: 'https://github.com/mayurmstr/mayurmstr.github.io',
   ogImage: '/og.png',
-  lastUpdated: '2026-12-16',
+  lastUpdated: '2026-12-17',
 } as const;
 
 export const enquiryHref = `mailto:${site.email}?subject=${encodeURIComponent(site.enquirySubject)}`;
 
+/** Main navigation. `contact` is shown as the button. */
 export const navItems = [
-  { id: 'services', label: 'Services' },
-  { id: 'work', label: 'Work' },
-  { id: 'process', label: 'Process' },
-  { id: 'about', label: 'About' },
-  { id: 'faq', label: 'FAQ' },
-  { id: 'contact', label: 'Start a project' },
+  { path: '/services/', label: 'Services' },
+  { path: '/work/', label: 'Work' },
+  { path: '/insights/', label: 'Insights' },
+  { path: '/about/', label: 'About' },
+  { path: '/contact/', label: 'Contact us' },
 ] as const;

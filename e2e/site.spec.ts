@@ -1,139 +1,90 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { pages } from '../src/data/pages.ts';
 
-const SECTIONS = ['services', 'work', 'process', 'about', 'faq', 'contact'];
-const FORBIDDEN = [
-  'Krista',
-  'Qualys',
-  'UFO Moviez',
-  'Agentic Browser',
-  '8657904701',
-  'enterprise customers',
-  '70%',
-  'resume.pdf',
-];
+for (const { path, title } of pages) {
+  test(`${path} is static, loads cleanly and fits the screen`, async ({ page, request }) => {
+    const html = await (await request.get(path)).text();
+    expect(html.match(/<title>/g)).toHaveLength(1);
+    expect(html).toMatch(new RegExp(`rel="canonical" href="https?://[^/"]+${path}"`));
+    expect(html).toContain('<h1 id="hero-title">');
 
-function collectErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (err) => errors.push(err.message));
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text());
+    const errors: string[] = [];
+    const thirdParty: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    page.on('request', (r) => {
+      if (!/^(http:\/\/localhost|data:)/.test(r.url())) thirdParty.push(r.url());
+    });
+    await page.goto(path);
+    await expect(page).toHaveTitle(title);
+    await page.waitForLoadState('networkidle');
+    expect(errors).toEqual([]);
+    // The privacy policy promises this.
+    expect(thirdParty).toEqual([]);
+    expect(await page.context().cookies()).toEqual([]);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
   });
-  return errors;
 }
 
-test('loads, hydrates without console errors and renders every section', async ({ page }) => {
-  const errors = collectErrors(page);
-  const apiCalls: string[] = [];
-  page.on('request', (r) => {
-    if (r.url().includes('api.github.com')) apiCalls.push(r.url());
-  });
-  await page.goto('/');
-  await expect(page).toHaveTitle(/Software Mistry/);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Software, built end to end — and proven to work.',
-  );
-  for (const id of SECTIONS) await expect(page.locator(`section#${id}`)).toBeAttached();
-  await page.waitForLoadState('networkidle');
-  expect(errors).toEqual([]);
-  expect(apiCalls).toEqual([]);
-});
-
-test('serves full content as static HTML for crawlers', async ({ request }) => {
-  const html = await (await request.get('/')).text();
-  for (const id of SECTIONS) expect(html).toContain(`id="${id}-title"`);
-  expect(html).toContain('"@type":"FAQPage"');
-  expect(html).toContain('<link rel="canonical"');
-  for (const f of FORBIDDEN) expect(html.toLowerCase()).not.toContain(f.toLowerCase());
+test('unknown addresses are a 404', async ({ request }) => {
+  expect((await request.get('/no-such-page/')).status()).toBe(404);
+  expect(await (await request.get('/404.html')).text()).toContain('We could not find that page');
 });
 
 test('publishes robots.txt, sitemap.xml and llms.txt', async ({ request }) => {
-  const robots = await (await request.get('/robots.txt')).text();
-  expect(robots).toContain('User-agent: GPTBot');
-  expect(robots).toMatch(/Sitemap: https?:\/\/\S+\/sitemap\.xml/);
-  expect((await request.get('/sitemap.xml')).ok()).toBe(true);
-  const llms = await (await request.get('/llms.txt')).text();
-  expect(llms.startsWith('# Software Mistry')).toBe(true);
-  // The resume is no longer published (vite preview answers unknown paths with the SPA page).
-  const pdf = await request.get('/assets/Mayur_Mistry_Resume.pdf');
-  expect(pdf.headers()['content-type'] ?? '').not.toContain('pdf');
-});
-
-test('rendered text has no forbidden strings', async ({ page }) => {
-  await page.goto('/');
-  const text = (await page.content()).toLowerCase();
-  for (const f of FORBIDDEN) expect(text).not.toContain(f.toLowerCase());
-});
-
-test('has no horizontal overflow', async ({ page }) => {
-  await page.goto('/');
-  await page.waitForLoadState('networkidle');
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  expect(await (await request.get('/robots.txt')).text()).toMatch(/Sitemap: \S+\/sitemap\.xml/);
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  expect(sitemap.match(/<loc>/g)).toHaveLength(pages.length);
+  expect((await (await request.get('/llms.txt')).text()).startsWith('# Software Mistry')).toBe(
+    true,
   );
-  expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test('FAQ items expand and collapse', async ({ page }) => {
-  await page.goto('/#faq');
+test('FAQ items expand', async ({ page }) => {
+  await page.goto('/contact/');
   const item = page.locator('#faq details').nth(3);
   await expect(item).not.toHaveAttribute('open');
   await item.locator('summary').click();
-  await expect(item).toHaveAttribute('open', '');
   await expect(item.locator('p')).toBeVisible();
 });
 
-test.describe('reduced motion', () => {
-  test.use({ reducedMotion: 'reduce' });
-  test('disables the hero fade', async ({ page }) => {
-    await page.goto('/');
-    const animation = await page
-      .locator('.hero .container')
-      .evaluate((el) => getComputedStyle(el).animationName);
-    expect(animation).toBe('none');
-  });
+test('reduced motion disables the hero fade', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const hero = page.locator('.hero .container');
+  expect(await hero.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
 });
 
-test.describe('desktop navigation', () => {
-  test.skip(({ isMobile }) => isMobile, 'desktop nav only');
-
-  test('nav links scroll to their section and mark it current', async ({ page }) => {
-    await page.goto('/');
-    const nav = page.getByRole('navigation', { name: 'Main' });
-    for (const [label, id] of [
-      ['Services', 'services'],
-      ['About', 'about'],
-      ['FAQ', 'faq'],
-    ] as const) {
-      await nav.getByRole('link', { name: label, exact: true }).click();
-      await expect(page).toHaveURL(new RegExp(`#${id}$`));
-      await expect(page.locator(`section#${id}-title, #${id}-title`)).toBeInViewport();
-      await expect(nav.getByRole('link', { name: label, exact: true })).toHaveAttribute(
-        'aria-current',
-        'location',
-      );
-    }
-  });
+test('services menu opens a service page and closes with Escape', async ({ page, isMobile }) => {
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  if (isMobile) await page.getByRole('button', { name: 'Open menu' }).click();
+  const toggle = nav.getByRole('button', { name: 'Show all services' });
+  const link = nav.getByRole('link', { name: 'AI agent validation' });
+  await expect(link).toBeHidden();
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(link).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(link).toBeHidden();
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press('Enter');
+  await link.click();
+  await expect(page).toHaveURL(/\/services\/ai-agent-validation\/$/);
 });
 
-test.describe('mobile menu', () => {
-  test.skip(({ isMobile }) => !isMobile, 'mobile only');
-
-  test('opens, navigates and closes', async ({ page }) => {
-    await page.goto('/');
-    const nav = page.getByRole('navigation', { name: 'Main' });
-    await expect(nav.getByRole('link', { name: 'Process' })).toBeHidden();
-    await page.getByRole('button', { name: 'Open menu' }).click();
-    await expect(page.getByRole('button', { name: 'Close menu' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-    await nav.getByRole('link', { name: 'Process' }).click();
-    await expect(page).toHaveURL(/#process$/);
-    await expect(nav.getByRole('link', { name: 'Process' })).toBeHidden();
-    await expect(page.locator('#process-title')).toBeInViewport();
-
-    await page.getByRole('button', { name: 'Open menu' }).click();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused();
-  });
+test('mobile menu opens, navigates and closes', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'mobile only');
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await expect(nav.getByRole('link', { name: 'About' })).toBeHidden();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await nav.getByRole('link', { name: 'About' }).click();
+  await expect(page).toHaveURL(/\/about\/$/);
 });

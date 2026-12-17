@@ -28,11 +28,13 @@ function seo(siteUrl: string): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, isPreview }) => {
   const siteUrl = resolveSiteUrl(loadEnv(mode, process.cwd(), 'VITE_').VITE_SITE_URL);
   return {
     // Served from the domain root (user site or custom domain).
     base: '/',
+    // Built pages are separate files, so unknown addresses must be a 404 and not the home page.
+    appType: isPreview ? 'mpa' : 'spa',
     plugins: [react(), seo(siteUrl)],
     build: { target: 'es2022' },
     test: {

@@ -1,6 +1,12 @@
+export const story = [
+  'Software Mistry is a founder-led software company from Pune, India. We build web apps, APIs and AI agents, and the automated tests that prove they work.',
+  '“Mistry” is the word for a master craftsman: the person you call when something has to be built properly. That is the standard we hold our software to. It should do its job, be easy to maintain and hold up under pressure.',
+  'We are small on purpose. The person you speak to on the first call is the person responsible for the engineering, so nothing is lost between a sales team and a delivery team.',
+];
+
 export const bio = [
-  'Software Mistry is the independent practice of Mayur Mistry, a software and test architect with 15 years of engineering across satellite content delivery, cloud security at global scale and enterprise AI.',
-  'Most recently he architected an AI-powered browser automation capability for an enterprise AI orchestration platform, built an NLP-driven test automation tool used by its QA organisation, and led a team of 8 engineers. Software Mistry brings that experience to teams that need software built end to end and proven to work.',
+  'Mayur Mistry is a software and test architect with 15 years of engineering across satellite content delivery, cloud security at global scale and enterprise AI.',
+  'In that time Mayur has architected an AI-powered browser automation capability for an enterprise AI platform, built a test automation tool driven by natural language, and led a team of 8 engineers. Mayur leads every Software Mistry project.',
 ];
 
 export interface Role {

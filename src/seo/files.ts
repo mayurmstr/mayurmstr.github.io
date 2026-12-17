@@ -1,9 +1,12 @@
-import { background, bio, education, skillGroups } from '../data/about.ts';
+import { background, bio, education, skillGroups, story } from '../data/about.ts';
+import { articlePath, articles } from '../data/articles.ts';
+import { casePath, caseStudies, workItem } from '../data/caseStudies.ts';
 import { faqs } from '../data/faq.ts';
+import { pages } from '../data/pages.ts';
 import { principles, processSteps } from '../data/process.ts';
-import { engagements, services } from '../data/services.ts';
-import { enquiryHref, site } from '../data/site.ts';
-import { agents, projects } from '../data/work.ts';
+import { serviceGroups, servicePages, servicePath } from '../data/servicePages.ts';
+import { engagements } from '../data/services.ts';
+import { site } from '../data/site.ts';
 
 const AI_CRAWLERS = [
   'GPTBot',
@@ -26,47 +29,52 @@ export function robotsTxt(siteUrl: string): string {
 }
 
 export function sitemapXml(siteUrl: string): string {
+  const urls = pages.map(
+    ({ path }) => `  <url>
+    <loc>${siteUrl}${path}</loc>
+    <lastmod>${site.lastUpdated}</lastmod>
+  </url>`,
+  );
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>${siteUrl}/</loc>
-    <lastmod>${site.lastUpdated}</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>1.0</priority>
-  </url>
+${urls.join('\n')}
 </urlset>
 `;
 }
 
 /** llms.txt (https://llmstxt.org): a concise, link-rich summary for language models. */
 export function llmsTxt(siteUrl: string): string {
+  const link = (name: string, path: string, text: string) =>
+    `- [${name}](${siteUrl}${path}): ${text}`;
   return `# ${site.brand}
 
 > ${site.description}
 
-${site.brand} is the independent software practice of ${site.founder} (${site.locality}, ${site.countryName}, ${site.timezone}). It delivers product engineering, test automation, AI agents and AI evaluation for teams worldwide, remotely.
+${site.brand} is a founder-led software company led by ${site.founder} (${site.locality}, ${site.countryName}, ${site.timezone}). It works remotely with teams worldwide.
 
-## Services
+${serviceGroups
+  .map(
+    (g) => `## Services: ${g.name}
 
-${services.map((s) => `- [${s.title}](${siteUrl}/#${s.id}): ${s.summary}`).join('\n')}
+${servicePages
+  .filter((s) => s.group === g.id)
+  .map((s) => link(s.name, servicePath(s.slug), s.summary))
+  .join('\n')}
+`,
+  )
+  .join('\n')}
+## Case studies
 
-## Selected work
+${caseStudies.map((c) => link(c.name, casePath(c.slug), c.description)).join('\n')}
 
-${projects.map((p) => `- [${p.name}](${p.repo}): ${p.description} Live report: ${p.report.url}`).join('\n')}
+## Insights
 
-## Open-source AI agents
+${articles.map((a) => link(a.headline, articlePath(a.slug), a.description)).join('\n')}
 
-${agents.map((a) => `- [${a.name}](${a.repo}): ${a.description} Safety: ${a.safety}`).join('\n')}
+## Company
 
-## About
-
-- [About ${site.founder}](${siteUrl}/#about): ${bio[0]}
-- [How projects run](${siteUrl}/#process): ${processSteps.map((s) => s.title).join(' → ')}.
-- [FAQ](${siteUrl}/#faq): engagement models, AI agent safety, tools, location.
-
-## Contact
-
-- Email: ${site.email}
+${link('About', '/about/', story[0] ?? '')}
+${link('Contact', '/contact/', `Email ${site.email}. Also answers common questions about working together.`)}
 - GitHub: ${site.github}
 - LinkedIn: ${site.linkedin}
 
@@ -78,47 +86,50 @@ ${agents.map((a) => `- [${a.name}](${a.repo}): ${a.description} Safety: ${a.safe
 
 /** The whole site as plain text, for assistants that prefer one document. */
 export function llmsFullTxt(siteUrl: string): string {
-  const lines: string[] = [
-    `# ${site.brand} — ${site.tagline}`,
-    '',
-    site.description,
-    '',
-    `Website: ${siteUrl}/`,
-    `Contact: ${site.email} (${enquiryHref})`,
-    '',
-    '## Services',
-    '',
-  ];
-  for (const s of services) {
-    lines.push(`### ${s.title}`, '', s.summary, '', ...s.includes.map((i) => `- ${i}`));
-    lines.push(`- Example: ${s.proof.map((p) => `${p.label} (${p.url})`).join(', ')}`, '');
+  const out: string[] = [`# ${site.brand}: ${site.tagline}`, site.description];
+  const add = (...text: string[]) => out.push(...text);
+  const list = (items: string[]) => items.map((i) => `- ${i}`).join('\n');
+  add(`Website: ${siteUrl}/\nContact: ${site.email}`);
+
+  for (const s of servicePages) {
+    add(`## Service: ${s.name}`, `${siteUrl}${servicePath(s.slug)}`, s.intro);
+    add(`${s.fit.title}:\n${list(s.fit.items)}`);
+    add(list(s.deliverables.map((d) => `${d.title}: ${d.text}`)));
+    add(`### ${s.approach.title}`, ...s.approach.paragraphs);
+    if (s.evidence.length) add(list(s.evidence.map((e) => `${e.name}: ${e.text}`)));
+    if (s.evidenceNote) add(s.evidenceNote);
+    for (const f of s.faqs) add(`### ${f.q}`, f.a);
   }
-  lines.push('### Engagement models', '', ...engagements.map((e) => `- ${e.title}: ${e.text}`), '');
-  lines.push('## Selected work', '');
-  for (const p of projects) {
-    lines.push(`### ${p.name}`, '', `${p.kind}. ${p.description}`, '');
-    lines.push(...p.highlights.map((h) => `- ${h}`), `- Stack: ${p.stack.join(', ')}`);
-    lines.push(`- Code: ${p.repo}`, `- ${p.report.label}: ${p.report.url}`, '');
+  add('## Engagement models', list(engagements.map((e) => `${e.title}: ${e.text}`)));
+  add('## How we work', list(processSteps.map((s) => `${s.title}: ${s.text}`)));
+  add(list(principles.map((p) => `${p.title}: ${p.text}`)));
+
+  for (const c of caseStudies) {
+    const w = workItem(c.name);
+    add(`## Case study: ${c.name}`, `${siteUrl}${casePath(c.slug)}`, w.summary);
+    add('### The problem', ...c.problem, '### What we built', ...c.solution);
+    add(list(c.features.map((f) => `${f.title}: ${f.text}`)));
+    add(`Results:\n${list(c.results.map((r) => `${r.value} ${r.label}`))}`, c.resultsNote);
+    add(`Known limits:\n${list(c.limits)}`);
+    add(
+      `Stack: ${w.stack.join(', ')}\nCode: ${w.repo}${w.report ? `\nReport: ${w.report.url}` : ''}`,
+    );
   }
-  lines.push('## Open-source AI agents', '');
-  for (const a of agents) {
-    lines.push(`### ${a.name}: ${a.tagline}`, '', a.description, '');
-    lines.push(`- Safety: ${a.safety}`, `- Stack: ${a.stack.join(', ')}`, `- Code: ${a.repo}`, '');
+  for (const a of articles) {
+    add(`## Article: ${a.headline}`, `${siteUrl}${articlePath(a.slug)}`);
+    add(`By ${site.founder}, ${a.published}`, a.intro);
+    for (const s of a.sections) {
+      add(`### ${s.heading}`);
+      for (const b of s.blocks) {
+        add(typeof b === 'string' ? b : 'code' in b ? `\`\`\`\n${b.code}\n\`\`\`` : list(b.list));
+      }
+    }
+    if (a.sources) add(`Sources:\n${list(a.sources.map((s) => `${s.label}: ${s.url}`))}`);
   }
-  lines.push(
-    '## How I work',
-    '',
-    ...processSteps.map((s, i) => `${i + 1}. ${s.title}: ${s.text}`),
-    '',
-  );
-  lines.push(...principles.map((p) => `- ${p.title}: ${p.text}`), '');
-  lines.push(`## About ${site.founder}`, '', ...bio.flatMap((b) => [b, '']));
-  for (const r of background) {
-    lines.push(`- ${r.role}, ${r.org} (${r.period}): ${r.points.join(' ')}`);
-  }
-  lines.push(`- Education: ${education}`, '');
-  lines.push(...skillGroups.map((g) => `- ${g.area}: ${g.items.join(', ')}`), '');
-  lines.push('## FAQ', '');
-  for (const f of faqs) lines.push(`### ${f.q}`, '', f.a, '');
-  return lines.join('\n');
+  add('## About us', ...story, `### ${site.founder}`, ...bio);
+  add(list(background.map((r) => `${r.role}, ${r.org} (${r.period}): ${r.points.join(' ')}`)));
+  add(education, list(skillGroups.map((g) => `${g.area}: ${g.items.join(', ')}`)));
+  add('## FAQ');
+  for (const f of faqs) add(`### ${f.q}`, f.a);
+  return `${out.join('\n\n')}\n`;
 }

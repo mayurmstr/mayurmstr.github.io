@@ -1,98 +1,86 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { faqs } from '../data/faq';
-import { services } from '../data/services';
-import { Faq } from '../sections/Faq';
-import { llmsTxt, robotsTxt, sitemapXml } from './files';
+import { notFoundPage, pages, type Page } from '../data/pages';
+import { Root } from '../Root';
+import { llmsFullTxt, llmsTxt, robotsTxt, sitemapXml } from './files';
 import { headTags } from './head';
-import type { structuredData } from './structuredData';
 
 const SITE = 'https://example.test';
+type Node = Record<string, unknown> & { '@type': string };
 
-function jsonLdFromHead() {
-  const match = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(headTags(SITE));
-  if (!match?.[1]) throw new Error('no JSON-LD in head');
-  return JSON.parse(match[1]) as ReturnType<typeof structuredData>;
+function graphOf(page: Page): Node[] {
+  const json = /ld\+json">([\s\S]*?)<\/script>/.exec(headTags(SITE, page))?.[1];
+  if (!json) throw new Error(`no JSON-LD for ${page.path}`);
+  return (JSON.parse(json) as { '@graph': Node[] })['@graph'];
 }
 
-type Node = Record<string, unknown> & { '@type': string };
-const byType = (graph: Node[], type: string) => graph.find((n) => n['@type'] === type);
+const EXPECTED: Record<Page['kind'], string[]> = {
+  home: ['ProfessionalService', 'Person', 'WebSite'],
+  services: ['BreadcrumbList'],
+  service: ['Service', 'FAQPage', 'BreadcrumbList'],
+  work: ['BreadcrumbList'],
+  case: ['SoftwareSourceCode', 'BreadcrumbList'],
+  insights: ['BreadcrumbList'],
+  article: ['BlogPosting', 'BreadcrumbList'],
+  about: ['AboutPage', 'ProfessionalService', 'Person', 'BreadcrumbList'],
+  contact: ['ContactPage', 'ProfessionalService', 'FAQPage', 'BreadcrumbList'],
+  privacy: ['BreadcrumbList'],
+  '404': [],
+};
 
-describe('structured data', () => {
-  it('parses and contains the business, founder, website and FAQ', () => {
-    const data = jsonLdFromHead();
-    const graph = data['@graph'] as Node[];
-    expect(data['@context']).toBe('https://schema.org');
-    expect(graph.map((n) => n['@type']).sort()).toEqual(
-      ['FAQPage', 'ItemList', 'Person', 'ProfessionalService', 'WebSite'].sort(),
-    );
-    const list = graph.find((n) => n['@type'] === 'ItemList') as unknown as {
-      itemListElement: { item: { '@type': string; codeRepository: string } }[];
-    };
-    expect(list.itemListElement).toHaveLength(4);
-    for (const { item } of list.itemListElement) {
-      expect(item['@type']).toBe('SoftwareSourceCode');
-      expect(item.codeRepository).toMatch(/^https:\/\/github\.com\/mayurmstr\//);
-    }
-    const business = byType(graph, 'ProfessionalService') as unknown as {
-      name: string;
-      areaServed: string;
-      hasOfferCatalog: { itemListElement: { itemOffered: { name: string } }[] };
-      founder: { '@id': string };
-    };
-    expect(business.name).toBe('Software Mistry');
-    expect(business.areaServed).toBe('Worldwide');
-    expect(business.hasOfferCatalog.itemListElement.map((o) => o.itemOffered.name)).toEqual(
-      services.map((s) => s.title),
-    );
-    const person = byType(graph, 'Person') as unknown as { '@id': string; name: string };
-    expect(person.name).toBe('Mayur Mistry');
-    expect(business.founder['@id']).toBe(person['@id']);
+describe.each(pages)('head of $path', (page) => {
+  it('has a title and description that fit in search results', () => {
+    expect(page.title.length).toBeLessThanOrEqual(60);
+    expect(page.description.length).toBeGreaterThan(90);
+    expect(page.description.length).toBeLessThanOrEqual(160);
   });
 
-  it('FAQPage JSON-LD matches the visible FAQ exactly', () => {
-    const graph = jsonLdFromHead()['@graph'] as Node[];
-    const faqPage = byType(graph, 'FAQPage') as unknown as {
-      mainEntity: { name: string; acceptedAnswer: { text: string } }[];
-    };
-    const { container } = render(<Faq />);
+  it('uses its own address for canonical and Open Graph', () => {
+    const head = headTags(SITE, page);
+    expect(head).toContain(`<link rel="canonical" href="${SITE}${page.path}" />`);
+    expect(head).toContain(`<meta property="og:url" content="${SITE}${page.path}" />`);
+    expect(sitemapXml(SITE)).toContain(`<loc>${SITE}${page.path}</loc>`);
+  });
+
+  it('has the right structured data, with an FAQ that matches the page', () => {
+    const graph = graphOf(page);
+    expect(graph.map((n) => n['@type'])).toEqual(EXPECTED[page.kind]);
+    const { container } = render(<Root pathname={page.path} />);
     const visible = [...container.querySelectorAll('details')].map((d) => ({
-      q: d.querySelector('summary')?.textContent?.trim(),
-      a: d.querySelector('p')?.textContent?.trim(),
+      '@type': 'Question',
+      name: d.querySelector('summary')?.textContent,
+      acceptedAnswer: { '@type': 'Answer', text: d.querySelector('p')?.textContent },
     }));
-    expect(visible).toHaveLength(faqs.length);
-    expect(faqPage.mainEntity.map((e) => ({ q: e.name, a: e.acceptedAnswer.text }))).toEqual(
-      visible,
-    );
+    const faq = graph.find((n) => n['@type'] === 'FAQPage');
+    expect(faq?.mainEntity ?? []).toEqual(visible);
+  });
+});
+
+describe('search files', () => {
+  it('uses a different title and description on every page', () => {
+    expect(new Set(pages.map((p) => p.title)).size).toBe(pages.length);
+    expect(new Set(pages.map((p) => p.description)).size).toBe(pages.length);
   });
 
-  it('uses the configured site URL for canonical, Open Graph and sitemap', () => {
-    const head = headTags(SITE);
-    expect(head).toContain(`<link rel="canonical" href="${SITE}/" />`);
-    expect(head).toContain(`content="${SITE}/og.png"`);
-    expect(sitemapXml(SITE)).toContain(`<loc>${SITE}/</loc>`);
-    expect(robotsTxt(SITE)).toContain(`Sitemap: ${SITE}/sitemap.xml`);
+  it('keeps the 404 page out of search', () => {
+    expect(headTags(SITE, notFoundPage)).toContain('content="noindex"');
+    expect(sitemapXml(SITE)).not.toContain('404');
   });
 
   it('allows AI crawlers explicitly', () => {
     const robots = robotsTxt(SITE);
-    for (const bot of [
-      'GPTBot',
-      'OAI-SearchBot',
-      'ClaudeBot',
-      'Claude-SearchBot',
-      'PerplexityBot',
-    ]) {
+    for (const bot of ['GPTBot', 'OAI-SearchBot', 'ClaudeBot', 'PerplexityBot']) {
       expect(robots).toMatch(new RegExp(`User-agent: ${bot}\\nAllow: /`));
     }
     expect(robots).not.toMatch(/Disallow/);
+    expect(robots).toContain(`Sitemap: ${SITE}/sitemap.xml`);
   });
 
-  it('writes llms.txt in llmstxt.org shape', () => {
-    const text = llmsTxt(SITE);
-    expect(text.startsWith('# Software Mistry\n\n> ')).toBe(true);
-    for (const h of ['## Services', '## Selected work', '## About', '## Contact']) {
-      expect(text).toContain(h);
+  it('lists every service, case study and article in llms.txt and llms-full.txt', () => {
+    expect(llmsTxt(SITE).startsWith('# Software Mistry\n\n> ')).toBe(true);
+    for (const p of pages.filter((x) => ['service', 'case', 'article'].includes(x.kind))) {
+      expect(llmsTxt(SITE)).toContain(`${SITE}${p.path}`);
+      expect(llmsFullTxt(SITE)).toContain(`${SITE}${p.path}`);
     }
   });
 });

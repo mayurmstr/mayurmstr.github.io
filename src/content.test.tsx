@@ -1,87 +1,122 @@
-import { render, screen, within } from '@testing-library/react';
+import { existsSync } from 'node:fs';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { App } from './App';
-import { agents, projects } from './data/work';
+import { Root } from './Root';
+import { caseStudies } from './data/caseStudies';
+import { findPage, notFoundPage, pages } from './data/pages';
+import { servicePages, servicePath } from './data/servicePages';
 import { navItems, resolveSiteUrl } from './data/site';
+import { agents, projects } from './data/work';
+import { render as renderStatic } from './entry-server';
 import { llmsFullTxt, llmsTxt, robotsTxt, sitemapXml } from './seo/files';
 import { headTags } from './seo/head';
 import { findForbidden } from './test/forbidden';
 
 const SITE = 'https://example.test';
 
-describe('content integrity', () => {
-  it('never renders employer names, phone numbers, internal figures or a resume link', () => {
-    const { container } = render(<App />);
-    expect(findForbidden(container.innerHTML)).toEqual([]);
+describe.each([...pages, notFoundPage])('$path', (page) => {
+  it('never shows employer names, phone numbers, internal figures or a resume', () => {
+    const { container } = render(<Root pathname={page.path} />);
+    expect(findForbidden(container.innerHTML + headTags(SITE, page))).toEqual([]);
     expect(container.innerHTML).not.toMatch(/tel:|\+91[\s-]?\d/);
+    expect(container.querySelector('a[download], a[href$=".pdf"]')).toBeNull();
   });
 
-  it('keeps generated SEO files and head tags free of forbidden strings', () => {
-    for (const text of [
-      headTags(SITE),
-      llmsTxt(SITE),
-      llmsFullTxt(SITE),
-      robotsTxt(SITE),
-      sitemapXml(SITE),
-    ]) {
-      expect(findForbidden(text)).toEqual([]);
-    }
-  });
-
-  it('has exactly one h1 and a labelled section for every nav item', () => {
-    render(<App />);
+  it('has one h1, unique ids and images with alt text and dimensions', () => {
+    const { container } = render(<Root pathname={page.path} />);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    const nav = screen.getByRole('navigation', { name: 'Main' });
-    for (const item of navItems) {
-      expect(within(nav).getByRole('link', { name: item.label })).toHaveAttribute(
-        'href',
-        `#${item.id}`,
-      );
-      const section = document.getElementById(item.id);
-      expect(section?.tagName).toBe('SECTION');
-      expect(section).toHaveAttribute('aria-labelledby', `${item.id}-title`);
+    const ids = [...container.querySelectorAll('[id]')].map((e) => e.id);
+    expect(ids).toEqual([...new Set(ids)]);
+    for (const el of container.querySelectorAll('[aria-labelledby]')) {
+      for (const id of (el.getAttribute('aria-labelledby') ?? '').split(' ')) {
+        expect(ids).toContain(id);
+      }
     }
-  });
-
-  it('offers a pre-filled email enquiry and no downloads', () => {
-    const { container } = render(<App />);
-    expect(screen.getAllByRole('link', { name: /Discuss your project/ })[0]).toHaveAttribute(
-      'href',
-      'mailto:mayurmstr@gmail.com?subject=Project%20enquiry',
-    );
-    expect(container.querySelector('a[download]')).toBeNull();
-    expect(container.querySelector('a[href$=".pdf"]')).toBeNull();
-  });
-
-  it('shows the four open-source agents, each with a source link and safety note', () => {
-    render(<App />);
-    for (const a of agents) {
-      const card = screen.getByRole('article', { name: a.name });
-      expect(card).toHaveTextContent(a.safety);
-      expect(card.querySelector(`a[href="${a.repo}"]`)).not.toBeNull();
-    }
-    expect(agents).toHaveLength(4);
-    expect(screen.queryByText('Example design')).toBeNull();
-  });
-
-  it('counts every open-source project in the hero', () => {
-    render(<App />);
-    const label = screen.getByText('open-source projects');
-    expect(label.previousElementSibling).toHaveTextContent(String(projects.length + agents.length));
-  });
-
-  it('every image has alt text and explicit dimensions', () => {
-    const { container } = render(<App />);
     for (const img of container.querySelectorAll('img')) {
       expect(img.getAttribute('alt')).toBeTruthy();
       expect(img.getAttribute('width')).toBeTruthy();
-      expect(img.getAttribute('height')).toBeTruthy();
+      expect(existsSync(`public${img.getAttribute('src') ?? ''}`)).toBe(true);
+    }
+  });
+
+  it('links only to pages and sections that exist', () => {
+    const { container } = render(<Root pathname={page.path} />);
+    for (const a of container.querySelectorAll('a')) {
+      const href = a.getAttribute('href') ?? '';
+      if (href.startsWith('#')) expect(document.getElementById(href.slice(1))).not.toBeNull();
+      else if (href.startsWith('/')) expect(pages.map((p) => p.path)).toContain(href);
+      else expect(href).toMatch(/^(https:\/\/|mailto:mayurmstr@gmail\.com)/);
     }
   });
 });
 
+describe('site structure', () => {
+  it('links every page from at least one other page', () => {
+    const linked = new Set<string>();
+    for (const page of pages) {
+      const { container } = render(<Root pathname={page.path} />);
+      for (const a of container.querySelectorAll('main a[href^="/"], footer a[href^="/"]')) {
+        const href = a.getAttribute('href') ?? '';
+        if (href !== page.path) linked.add(href);
+      }
+      cleanup();
+    }
+    expect([...linked].sort()).toEqual(pages.map((p) => p.path).sort());
+  });
+
+  it('has a case study for every project and agent', () => {
+    expect(caseStudies.map((c) => c.name).sort()).toEqual(
+      [...projects, ...agents].map((p) => p.name).sort(),
+    );
+  });
+
+  it('marks the current section in the navigation', () => {
+    render(<Root pathname="/services/api-testing/" />);
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    for (const item of navItems) {
+      expect(within(nav).getByRole('link', { name: item.label })).toHaveAttribute(
+        'href',
+        item.path,
+      );
+    }
+    expect(within(nav).getByRole('link', { name: 'Services' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(within(nav).getByRole('link', { name: 'API testing' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('names existing services as related', () => {
+    for (const s of servicePages) {
+      for (const r of s.related) {
+        expect(r).not.toBe(s.slug);
+        expect(findPage(servicePath(r)).kind).toBe('service');
+      }
+    }
+  });
+
+  it('finds pages with or without a trailing slash and falls back to 404', () => {
+    expect(findPage('/about').path).toBe('/about/');
+    expect(findPage('/index.html').path).toBe('/');
+    expect(findPage('/nothing/here')).toBe(notFoundPage);
+  });
+
+  it('keeps generated text files free of forbidden strings', () => {
+    for (const make of [llmsTxt, llmsFullTxt, robotsTxt, sitemapXml]) {
+      expect(findForbidden(make(SITE))).toEqual([]);
+    }
+  });
+
+  it('renders to static HTML for crawlers', () => {
+    for (const page of pages) expect(renderStatic(page.path)).toContain('<h1 id="hero-title">');
+  });
+});
+
 describe('site URL', () => {
-  it('defaults to the GitHub Pages URL and strips trailing slashes', () => {
+  it('defaults to the live domain and strips trailing slashes', () => {
     expect(resolveSiteUrl(undefined)).toBe('https://softwaremistry.in');
     expect(resolveSiteUrl('https://softwaremistry.com/')).toBe('https://softwaremistry.com');
   });

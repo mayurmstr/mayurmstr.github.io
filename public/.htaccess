@@ -1,6 +1,7 @@
 # Used by Apache/LiteSpeed hosts such as Hostinger. GitHub Pages ignores this file.
 Options -Indexes
 DirectoryIndex index.html
+ErrorDocument 404 /404.html
 AddDefaultCharset UTF-8
 
 <IfModule mod_rewrite.c>
